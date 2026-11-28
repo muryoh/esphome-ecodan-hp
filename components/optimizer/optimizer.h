@@ -145,6 +145,7 @@ namespace esphome
       void apply_flow_lockout_setpoint_(const ecodan::Status &status, OptimizerZone zone, float actual_flow_temp, bool initial);
       void aa_live_flow_guard_(const ecodan::Status &status, OptimizerZone zone);
       float aa_running_heating_flow_(const ecodan::Status &status, OptimizerZone zone, float target);
+      bool aa_capture_defrost_hold_(OptimizerZone zone);
 
       // ── utility.cpp ───────────────────────────────────────────────────
       bool  is_system_hands_off(const ecodan::Status &status);

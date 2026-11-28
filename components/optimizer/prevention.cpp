@@ -150,13 +150,7 @@ namespace esphome
         {
             const int zi = (zone == OptimizerZone::ZONE_2) ? 1 : 0;
             float feed = this->get_bus_feed_temp(zone);
-            bool defrosting = this->state_.status_defrost != nullptr && this->state_.status_defrost->state;
-            if (defrosting && isnan(this->defrost_hold_[zi]))
-            {
-                this->defrost_hold_[zi] = this->get_flow_setpoint(zone);
-                this->defrost_hold_ms_[zi] = millis();
-                ESP_LOGI(OPTIMIZER_TAG, "Z%d Defrost: holding flow setpoint %.1f°C", zi + 1, this->defrost_hold_[zi]);
-            }
+            bool defrosting = this->aa_capture_defrost_hold_(zone);
             if (!isnan(this->defrost_hold_[zi]))
             {
                 if (defrost_hold_active(this->defrost_hold_[zi], feed, defrosting, millis() - this->defrost_hold_ms_[zi]))
@@ -173,8 +167,25 @@ namespace esphome
             return live_heating_flow(target, this->get_bus_feed_temp(zone), ceiling);
         }
 
+        // Record the setpoint in use when a defrost starts. Called from the guard
+        // before its hands-off return: neither the guard nor the AA loop reaches
+        // aa_running_heating_flow_ while the FTC defrosts.
+        bool Optimizer::aa_capture_defrost_hold_(OptimizerZone zone)
+        {
+            const int zi = (zone == OptimizerZone::ZONE_2) ? 1 : 0;
+            bool defrosting = this->state_.status_defrost != nullptr && this->state_.status_defrost->state;
+            if (defrosting && isnan(this->defrost_hold_[zi]))
+            {
+                this->defrost_hold_[zi] = this->get_flow_setpoint(zone);
+                this->defrost_hold_ms_[zi] = millis();
+                ESP_LOGI(OPTIMIZER_TAG, "Z%d Defrost: holding flow setpoint %.1f°C", zi + 1, this->defrost_hold_[zi]);
+            }
+            return defrosting;
+        }
+
         void Optimizer::aa_live_flow_guard_(const ecodan::Status &status, OptimizerZone zone)
         {
+            this->aa_capture_defrost_hold_(zone);
             if (this->is_system_hands_off(status) || !this->is_compressor_active(status) ||
                 this->odin_owns_flow_setpoint() || this->vt_is_off_(zone))
                 return;
