@@ -246,6 +246,7 @@ namespace esphome
             room_target_temp += setpoint_bias;
 
             float error           = is_heating_mode ? (room_target_temp - room_temp) : (room_temp - room_target_temp);
+            this->aa_room_error_[i] = is_heating_mode ? error : NAN;
             bool  use_linear      = (heating_type_index % 2 != 0);
             float error_positive  = fmax(error, 0.0f);
 
@@ -275,11 +276,13 @@ namespace esphome
 
                 // The cap only moves while the compressor runs. A stop resets it, so a
                 // warm night cannot leave it wound down for a cold morning restart; the
-                // next run starts it from the setpoint then in use. A defrost stop (~2 min)
-                // keeps it: restarting from the defrost-cooled feed cost ~3 °C of flow,
-                // climbed back at ROOM_CAP_RISE_STEP for 2 h, every defrost. While stopped, the
-                // flow is still held under the weather ceiling, and at feed + 1 by
-                // aa_running_heating_flow_ (soft start).
+                // next run starts it from the setpoint then in use. A defrost keeps it,
+                // for 30 min after its end: the defrost-end trigger runs this loop before
+                // the FTC restarts the compressor, and a cap restarted from the
+                // defrost-cooled feed climbed back at ROOM_CAP_RISE_STEP for 2 h, every
+                // defrost. A kept cap with the room at target winds down by itself. While
+                // stopped, the flow is still held under the weather ceiling, and at
+                // feed + room_flow_gap by aa_running_heating_flow_ (soft start).
                 // Never below the zone min, even when the weather curve is.
                 float cap_ceiling = std::max(zone_min, std::min(zone_max, weather_flow_ceiling(actual_outside_temp)));
                 if (this->is_compressor_active(status))
@@ -290,8 +293,9 @@ namespace esphome
                 }
                 else
                 {
-                    bool defrosting = this->state_.status_defrost != nullptr && this->state_.status_defrost->state;
-                    if (!defrosting)
+                    // The loop exits during a defrost, so only its end is seen here.
+                    bool after_defrost = this->last_defrost_time_ > 0 && (millis() - this->last_defrost_time_) < 30UL * 60UL * 1000UL;
+                    if (!after_defrost)
                         this->room_cap_[i] = NAN;
                     out_flow_heat = std::min(out_flow_heat, cap_ceiling);
                 }

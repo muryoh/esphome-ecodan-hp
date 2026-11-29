@@ -102,7 +102,7 @@ namespace esphome
             if (this->aa_enabled())
             {
                 // Auto-adaptive owns the setpoint: no remembered boost base, the live
-                // guard keeps a running compressor between feed - 0.5 and feed + 1.
+                // guard keeps a running compressor between feed - 0.5 and feed + room_flow_gap.
                 this->clear_predictive_boost_(OptimizerZone::ZONE_1, false);
                 this->clear_predictive_boost_(OptimizerZone::ZONE_2, false);
                 this->aa_live_flow_guard_(status, OptimizerZone::ZONE_1);
@@ -150,42 +150,22 @@ namespace esphome
         {
             const int zi = (zone == OptimizerZone::ZONE_2) ? 1 : 0;
             float feed = this->get_bus_feed_temp(zone);
-            bool defrosting = this->aa_capture_defrost_hold_(zone);
-            if (!isnan(this->defrost_hold_[zi]))
-            {
-                if (defrost_hold_active(this->defrost_hold_[zi], feed, defrosting, millis() - this->defrost_hold_ms_[zi]))
-                    return this->defrost_hold_[zi];
-                ESP_LOGI(OPTIMIZER_TAG, "Z%d Defrost hold released (feed %.1f°C)", zi + 1, feed);
-                this->defrost_hold_[zi] = NAN;
-            }
+            // A shared setpoint follows the colder room, like the target follows the higher one.
+            float gap_max = this->state_.flow_gap_max != nullptr ? this->state_.flow_gap_max->state : NAN;
+            float gap = room_flow_gap(status.has_independent_zone_temps()
+                ? this->aa_room_error_[zi]
+                : fmax(this->aa_room_error_[0], this->aa_room_error_[1]), gap_max);
             if (!this->is_compressor_active(status))
-                return idle_heating_flow(target, feed);
+                return idle_heating_flow(target, feed, gap);
             // A shared setpoint follows the higher ceiling, like the target.
             float ceiling = status.has_independent_zone_temps()
                 ? this->aa_heat_ceiling_[zi]
                 : fmax(this->aa_heat_ceiling_[0], this->aa_heat_ceiling_[1]);
-            return live_heating_flow(target, this->get_bus_feed_temp(zone), ceiling);
-        }
-
-        // Record the setpoint in use when a defrost starts. Called from the guard
-        // before its hands-off return: neither the guard nor the AA loop reaches
-        // aa_running_heating_flow_ while the FTC defrosts.
-        bool Optimizer::aa_capture_defrost_hold_(OptimizerZone zone)
-        {
-            const int zi = (zone == OptimizerZone::ZONE_2) ? 1 : 0;
-            bool defrosting = this->state_.status_defrost != nullptr && this->state_.status_defrost->state;
-            if (defrosting && isnan(this->defrost_hold_[zi]))
-            {
-                this->defrost_hold_[zi] = this->get_flow_setpoint(zone);
-                this->defrost_hold_ms_[zi] = millis();
-                ESP_LOGI(OPTIMIZER_TAG, "Z%d Defrost: holding flow setpoint %.1f°C", zi + 1, this->defrost_hold_[zi]);
-            }
-            return defrosting;
+            return live_heating_flow(target, feed, ceiling, gap);
         }
 
         void Optimizer::aa_live_flow_guard_(const ecodan::Status &status, OptimizerZone zone)
         {
-            this->aa_capture_defrost_hold_(zone);
             if (this->is_system_hands_off(status) || !this->is_compressor_active(status) ||
                 this->odin_owns_flow_setpoint() || this->vt_is_off_(zone))
                 return;

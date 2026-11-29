@@ -117,6 +117,9 @@ namespace esphome
         esphome::globals::RestoringGlobalsComponent<float> *legionella_saved_dhw_setpoint{nullptr};
 
         uint32_t &lockout_expiration_timestamp;
+
+        // Largest setpoint - feed gap a cold room may ask for (room_flow_gap).
+        esphome::number::Number *flow_gap_max{nullptr};
     };
 
   } // namespace optimizer

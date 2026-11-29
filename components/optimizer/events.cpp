@@ -101,7 +101,7 @@ namespace esphome
                 else if (status.is_heating_active())
                 {
                     // The auto-adaptive live guard (prevention.cpp) already keeps the
-                    // handover between feed - 0.5 and feed + 1; trailing here as well
+                    // handover between feed - 0.5 and feed + room_flow_gap; trailing here as well
                     // would undo its raises on every feed change.
                     return;
                 }

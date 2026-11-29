@@ -12,59 +12,62 @@ namespace esphome
   {
     // A setpoint more than this below the feed risks an FTC compressor stop.
     constexpr float FLOW_FLOOR_BELOW_FEED = 0.5f;
-    // A setpoint far above the feed makes the FTC ramp the compressor hard
-    // (66 Hz on a start with cold water), so a running compressor is only
-    // ever asked for this much above the current feed.
-    constexpr float FLOW_CEILING_ABOVE_FEED = 1.0f;
     // Above the weather ceiling the setpoint may sit this far below the feed.
-    // The FTC kept running with the feed 2.2 °C above the setpoint, but stopped
-    // within 30 s at 8 °C above, so stay inside what has been seen to run.
-    constexpr float FLOW_FLOOR_BELOW_FEED_OVER_CEILING = 2.0f;
+    // The FTC stops the compressor at feed = setpoint + 2 (2026-11-29 02:06,
+    // 20 s after a setpoint written at feed - 2), so stay under that.
+    constexpr float FLOW_FLOOR_BELOW_FEED_OVER_CEILING = 1.5f;
+
+    // How far above the zone feed the heating setpoint may go, from how far
+    // the room is below its target. The FTC picks the compressor frequency from
+    // that gap: 0.5-1 °C gave 30-52 Hz starts, 4-4.8 °C gave 94 Hz on every
+    // defrost restart (2026-11-29). At target the gap stays at 1 °C (gentle,
+    // efficient); a room 0.1 °C low gets 2 °C, 0.2 °C or more low gets
+    // gap_max (default 3 °C; ~70 Hz is an interpolation, no starts were
+    // measured between 1.5 and 3.5 °C), so a cold start or a defrost restart
+    // catches up without the 94 Hz ramp and its overshoot. No
+    // defrost-specific state: a defrost restart is a start with a cold loop.
+    constexpr float FLOW_GAP_MIN = 1.0f;
+    constexpr float FLOW_GAP_PER_K = 10.0f;
+    constexpr float FLOW_GAP_MAX = 3.0f;
+
+    inline float room_flow_gap(float room_error, float gap_max = FLOW_GAP_MAX)
+    {
+      if (std::isnan(gap_max))
+        gap_max = FLOW_GAP_MAX;
+      gap_max = std::max(gap_max, FLOW_GAP_MIN);
+      if (std::isnan(room_error))
+        return FLOW_GAP_MIN;
+      return std::clamp(FLOW_GAP_MIN + FLOW_GAP_PER_K * std::max(room_error, 0.0f), FLOW_GAP_MIN, gap_max);
+    }
 
     // Heating setpoint for a running compressor: the target, kept between
-    // feed - FLOW_FLOOR_BELOW_FEED and feed + FLOW_CEILING_ABOVE_FEED. Above
+    // feed - FLOW_FLOOR_BELOW_FEED and feed + gap (room_flow_gap). Above
     // `ceiling` (the weather ceiling) the floor drops to feed -
     // FLOW_FLOOR_BELOW_FEED_OVER_CEILING and the setpoint walks down to the
     // ceiling as the feed falls. Without that the floor chases a feed the FTC
     // keeps pushing up after a cold start (66 Hz ramp), and the setpoint climbs
     // far past the weather curve with the compressor at 50+ Hz; a setpoint
     // dropped straight to the ceiling stops the compressor instead.
-    inline float live_heating_flow(float target, float feed, float ceiling = NAN)
+    inline float live_heating_flow(float target, float feed, float ceiling = NAN, float gap = FLOW_GAP_MIN)
     {
       if (std::isnan(feed) || std::isnan(target))
         return target;
-      float flow = std::min(target, feed + FLOW_CEILING_ABOVE_FEED);
+      float flow = std::min(target, feed + gap);
       flow = std::max(flow, feed - FLOW_FLOOR_BELOW_FEED);
       if (!std::isnan(ceiling))
         flow = std::min(flow, std::max(ceiling, feed - FLOW_FLOOR_BELOW_FEED_OVER_CEILING));
       return std::round(flow * 10.0f) / 10.0f;
     }
 
-    // Heating setpoint while the compressor is stopped: at most feed +
-    // FLOW_CEILING_ABOVE_FEED. The FTC picks its start frequency from the gap
-    // between setpoint and zone feed: 3.5-5 °C over a cold loop (~20 °C) gave
-    // 66 Hz on every such start, 0-1 °C gave 28-52 Hz. It restarts with the
-    // setpoint at the feed, so this does not block the restart.
-    inline float idle_heating_flow(float target, float feed)
+    // Heating setpoint while the compressor is stopped: at most feed + gap.
+    // The FTC picks its start frequency from the gap between setpoint and zone
+    // feed (see room_flow_gap). It restarts with the setpoint at the feed, so
+    // this does not block the restart.
+    inline float idle_heating_flow(float target, float feed, float gap = FLOW_GAP_MIN)
     {
       if (std::isnan(feed) || std::isnan(target))
         return target;
-      return std::round(std::min(target, feed + FLOW_CEILING_ABOVE_FEED) * 10.0f) / 10.0f;
-    }
-
-    // A defrost stops the compressor for ~6 min and cools the zone feed by
-    // 2-4 °C. Following that feed (stopped: feed + 1, running: the live band)
-    // dropped the setpoint by as much, and it took 1 h 40 - 2 h to climb back
-    // after every defrost. Instead the setpoint in use when the defrost
-    // started is held until the feed is back within FLOW_CEILING_ABOVE_FEED of
-    // it, for at most DEFROST_HOLD_MAX_MS.
-    constexpr unsigned long DEFROST_HOLD_MAX_MS = 45UL * 60UL * 1000UL;
-
-    inline bool defrost_hold_active(float hold, float feed, bool defrosting, unsigned long held_ms)
-    {
-      if (std::isnan(hold) || held_ms >= DEFROST_HOLD_MAX_MS)
-        return false;
-      return defrosting || std::isnan(feed) || feed < hold - FLOW_CEILING_ABOVE_FEED;
+      return std::round(std::min(target, feed + gap) * 10.0f) / 10.0f;
     }
 
     // Room-driven cap on the heating flow, moved once per auto-adaptive cycle

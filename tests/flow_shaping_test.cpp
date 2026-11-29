@@ -17,8 +17,10 @@ int main()
   assert(near(live_heating_flow(25.3f, 25.0f), 25.3f));
   // Target far below the feed is raised to feed - 0.5 (no stop).
   assert(near(live_heating_flow(24.0f, 27.0f), 26.5f));
-  // Above the weather ceiling the setpoint walks down at feed - 2, then stops at the ceiling.
-  assert(near(live_heating_flow(29.0f, 37.0f, 29.0f), 35.0f));
+  // Above the weather ceiling the setpoint walks down at feed - 1.5 (the FTC stops at
+  // feed = setpoint + 2), then stops at the ceiling.
+  assert(near(live_heating_flow(29.0f, 37.0f, 29.0f), 35.5f));
+  assert(near(live_heating_flow(29.0f, 31.0f, 29.0f), 29.5f));
   assert(near(live_heating_flow(29.0f, 30.0f, 29.0f), 29.0f));
   assert(near(live_heating_flow(29.0f, 29.4f, 29.0f), 29.0f));
   assert(near(live_heating_flow(24.0f, 27.0f, 29.0f), 26.5f));
@@ -28,12 +30,24 @@ int main()
   assert(near(idle_heating_flow(24.0f, 20.5f), 21.5f));
   assert(near(idle_heating_flow(24.0f, 27.0f), 24.0f));
   assert(near(idle_heating_flow(24.0f, NAN), 24.0f));
-  // Defrost hold: kept while defrosting and until the feed is back near the held setpoint.
-  assert(defrost_hold_active(32.5f, 28.0f, true, 0));
-  assert(defrost_hold_active(32.5f, 30.0f, false, 10UL * 60UL * 1000UL));
-  assert(!defrost_hold_active(32.5f, 31.5f, false, 10UL * 60UL * 1000UL));
-  assert(!defrost_hold_active(32.5f, 28.0f, false, DEFROST_HOLD_MAX_MS));
-  assert(!defrost_hold_active(NAN, 28.0f, true, 0));
+  // Gap above the feed from the room error: 1 at or above target, 2 at 0.1 low, 3 from 0.2 low.
+  assert(near(room_flow_gap(-0.3f), 1.0f));
+  assert(near(room_flow_gap(0.0f), 1.0f));
+  assert(near(room_flow_gap(0.1f), 2.0f));
+  assert(near(room_flow_gap(0.2f), 3.0f));
+  assert(near(room_flow_gap(0.8f), 3.0f));
+  assert(near(room_flow_gap(NAN), 1.0f));
+  // gap_max from the HA number: caps the gap, a missing or bogus value falls back.
+  assert(near(room_flow_gap(0.8f, 4.5f), 4.5f));
+  assert(near(room_flow_gap(0.15f, 4.5f), 2.5f));
+  assert(near(room_flow_gap(0.8f, NAN), 3.0f));
+  assert(near(room_flow_gap(0.8f, 0.0f), 1.0f));
+  // Defrost restart (feed 28, wanted 32.8): room low -> feed + 3, room at target -> feed + 1.
+  assert(near(live_heating_flow(32.8f, 28.0f, 34.0f, room_flow_gap(0.3f)), 31.0f));
+  assert(near(live_heating_flow(32.8f, 28.0f, 34.0f, room_flow_gap(0.0f)), 29.0f));
+  assert(near(idle_heating_flow(32.8f, 28.0f, room_flow_gap(0.3f)), 31.0f));
+  // The gap never lifts the setpoint over the wanted flow.
+  assert(near(live_heating_flow(30.0f, 28.5f, 34.0f, 3.0f), 30.0f));
   // Room cap starts at the max, then follows the room.
   assert(near(next_room_cap(NAN, NAN, 19.0f, 19.0f, 20.0f, 35.0f), 34.9f));
   assert(near(next_room_cap(28.0f, NAN, 19.4f, 19.0f, 20.0f, 35.0f), 27.8f));

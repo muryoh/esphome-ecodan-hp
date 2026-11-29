@@ -34,9 +34,8 @@ namespace esphome
       // Last live guard command per zone, to skip resends until the FTC echoes it.
       float guard_last_flow_[2] = {NAN, NAN};
       uint32_t guard_last_ms_[2] = {0, 0};
-      // Setpoint held through a defrost and its recovery (see defrost_hold_active).
-      float defrost_hold_[2] = {NAN, NAN};
-      uint32_t defrost_hold_ms_[2] = {0, 0};
+      // Room target (with bias) minus room, from the last AA cycle (see room_flow_gap).
+      float aa_room_error_[2] = {NAN, NAN};
       // Room-driven heating flow cap per zone (see next_room_cap).
       float room_cap_[2] = {NAN, NAN};
 
@@ -145,7 +144,6 @@ namespace esphome
       void apply_flow_lockout_setpoint_(const ecodan::Status &status, OptimizerZone zone, float actual_flow_temp, bool initial);
       void aa_live_flow_guard_(const ecodan::Status &status, OptimizerZone zone);
       float aa_running_heating_flow_(const ecodan::Status &status, OptimizerZone zone, float target);
-      bool aa_capture_defrost_hold_(OptimizerZone zone);
 
       // ── utility.cpp ───────────────────────────────────────────────────
       bool  is_system_hands_off(const ecodan::Status &status);
