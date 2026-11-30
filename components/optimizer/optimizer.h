@@ -38,6 +38,8 @@ namespace esphome
       float aa_room_error_[2] = {NAN, NAN};
       // Room-driven heating flow cap per zone (see next_room_cap).
       float room_cap_[2] = {NAN, NAN};
+      // Weather ceiling given to next_room_cap last cycle, so the cap follows its change.
+      float room_cap_ceiling_[2] = {NAN, NAN};
 
       // Short-cycle lockout strategy state
       int   active_lockout_strategy_      = 0;

@@ -289,14 +289,19 @@ namespace esphome
                 {
                     float cap_floor = isnan(bus_feed) ? zone_min : std::max(zone_min, bus_feed - FLOW_FLOOR_BELOW_FEED);
                     float cap_start = this->get_flow_setpoint((i == 0) ? OptimizerZone::ZONE_1 : OptimizerZone::ZONE_2);
-                    this->room_cap_[i] = next_room_cap(this->room_cap_[i], cap_start, room_temp, room_target_temp, cap_floor, cap_ceiling);
+                    this->room_cap_[i] = next_room_cap(this->room_cap_[i], cap_start, room_temp, room_target_temp,
+                                                       cap_floor, cap_ceiling, this->room_cap_ceiling_[i]);
+                    this->room_cap_ceiling_[i] = cap_ceiling;
                 }
                 else
                 {
                     // The loop exits during a defrost, so only its end is seen here.
                     bool after_defrost = this->last_defrost_time_ > 0 && (millis() - this->last_defrost_time_) < 30UL * 60UL * 1000UL;
                     if (!after_defrost)
+                    {
                         this->room_cap_[i] = NAN;
+                        this->room_cap_ceiling_[i] = NAN;
+                    }
                     out_flow_heat = std::min(out_flow_heat, cap_ceiling);
                 }
                 if (!isnan(this->room_cap_[i]) && out_flow_heat > this->room_cap_[i])

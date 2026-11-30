@@ -49,18 +49,38 @@ int main()
   // The gap never lifts the setpoint over the wanted flow.
   assert(near(live_heating_flow(30.0f, 28.5f, 34.0f, 3.0f), 30.0f));
   // Room cap starts at the max, then follows the room.
-  assert(near(next_room_cap(NAN, NAN, 19.0f, 19.0f, 20.0f, 35.0f), 34.9f));
+  assert(near(next_room_cap(NAN, NAN, 19.0f, 19.0f, 20.0f, 35.0f), 35.0f));
   assert(near(next_room_cap(28.0f, NAN, 19.4f, 19.0f, 20.0f, 35.0f), 27.8f));
-  assert(near(next_room_cap(28.0f, NAN, 18.8f, 19.0f, 20.0f, 35.0f), 28.1f));
-  // At target: slow search down. Just below target: hold.
+  // Just above target: slow search down. At target: hold. Below: rise.
   assert(near(next_room_cap(28.0f, NAN, 19.1f, 19.0f, 20.0f, 35.0f), 27.9f));
   assert(near(next_room_cap(28.0f, NAN, 19.2f, 19.0f, 20.0f, 35.0f), 27.9f));
-  assert(near(next_room_cap(28.0f, NAN, 18.95f, 19.0f, 20.0f, 35.0f), 27.9f));
-  assert(near(next_room_cap(28.0f, NAN, 18.9f, 19.0f, 20.0f, 35.0f), 28.0f));
+  assert(near(next_room_cap(28.0f, NAN, 19.04f, 19.0f, 20.0f, 35.0f), 28.0f));
+  assert(near(next_room_cap(28.0f, NAN, 18.96f, 19.0f, 20.0f, 35.0f), 28.0f));
+  assert(near(next_room_cap(28.0f, NAN, 18.9f, 19.0f, 20.0f, 35.0f), 28.1f));
+  // The rise grows with the deficit, up to ROOM_CAP_RISE_STEP_MAX.
+  assert(near(next_room_cap(28.0f, NAN, 18.85f, 19.0f, 20.0f, 35.0f), 28.15f));
+  assert(near(next_room_cap(28.0f, NAN, 18.8f, 19.0f, 20.0f, 35.0f), 28.2f));
+  assert(near(next_room_cap(28.0f, NAN, 18.7f, 19.0f, 20.0f, 35.0f), 28.3f));
+  assert(near(next_room_cap(28.0f, NAN, 18.0f, 19.0f, 20.0f, 35.0f), 28.3f));
   // A new cap starts from the setpoint in use, not from the max.
-  assert(near(next_room_cap(NAN, 26.0f, 18.95f, 19.0f, 20.0f, 29.0f), 25.9f));
-  assert(near(next_room_cap(NAN, 26.0f, 18.9f, 19.0f, 20.0f, 29.0f), 26.0f));
-  assert(near(next_room_cap(NAN, 26.0f, 18.5f, 19.0f, 20.0f, 29.0f), 26.1f));
+  assert(near(next_room_cap(NAN, 26.0f, 19.1f, 19.0f, 20.0f, 29.0f), 25.9f));
+  assert(near(next_room_cap(NAN, 26.0f, 19.0f, 19.0f, 20.0f, 29.0f), 26.0f));
+  assert(near(next_room_cap(NAN, 26.0f, 18.5f, 19.0f, 20.0f, 29.0f), 26.3f));
+  // A live cap follows the weather ceiling's change; a new cap does not.
+  assert(near(next_room_cap(28.0f, NAN, 19.0f, 19.0f, 20.0f, 31.75f, 30.5f), 29.25f));
+  assert(near(next_room_cap(28.0f, NAN, 18.8f, 19.0f, 20.0f, 31.75f, 30.5f), 29.45f));
+  assert(near(next_room_cap(28.0f, NAN, 19.0f, 19.0f, 20.0f, 30.5f, 31.75f), 26.75f));
+  assert(near(next_room_cap(28.0f, NAN, 19.0f, 19.0f, 20.0f, 31.75f, NAN), 28.0f));
+  assert(near(next_room_cap(NAN, 26.0f, 19.0f, 19.0f, 20.0f, 31.0f, 30.0f), 26.0f));
+  assert(near(next_room_cap(30.5f, NAN, 19.0f, 19.0f, 20.0f, 29.0f, 30.5f), 29.0f));
+  // Night of 2026-11-30 replayed: cap at the floor (24.5), desk 18.8 then 18.7.
+  // The fixed 0.1 rise reached 26.9 after these 2 h; now the ceiling is near.
+  {
+    float cap = 24.5f;
+    for (int k = 0; k < 24; k++)
+      cap = next_room_cap(cap, NAN, k < 12 ? 18.8f : 18.7f, 19.0f, 24.0f, 31.3f);
+    assert(cap >= 30.0f);
+  }
   // No wind-down below the running floor, never above the max.
   assert(near(next_room_cap(26.0f, NAN, 19.5f, 19.0f, 26.5f, 35.0f), 26.5f));
   assert(near(next_room_cap(35.0f, NAN, 18.0f, 19.0f, 20.0f, 35.0f), 35.0f));

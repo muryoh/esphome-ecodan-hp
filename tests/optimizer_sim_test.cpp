@@ -288,6 +288,23 @@ void test_gap_max_number() {
   CHECK(std::fabs(r.sp() - std::min(33.0f, r.feed() + 4.5f)) < 0.15f, "restart: setpoint %.1f, feed %.1f + 4.5", r.sp(), r.feed());
 }
 
+void test_outside_drop_lifts_cap() {
+  std::printf("room at target, outside 2 -> 0 °C: the cap follows the weather ceiling up\n");
+  Rig r;
+  r.room_z1.state = 19.6f;  // just above target: the cap searches down from 33
+  for (int i = 0; i < 80; i++) r.sim_hold_feed(32.0f);
+  r.room_z1.state = 19.5f;  // at target: the cap holds
+  for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
+  const float held = r.sp();
+  for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
+  CHECK(std::fabs(r.sp() - held) < 0.05f, "at target the cap moved: %.1f -> %.1f", held, r.sp());
+  CHECK(held < 32.6f, "cap did not search down (setpoint %.1f)", held);
+  r.hp.status.OutsideTemperature = 0.0f;  // ceiling 33 -> 34
+  for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
+  std::printf("  setpoint %.1f -> %.1f\n", held, r.sp());
+  CHECK(r.sp() >= held + 0.6f, "setpoint %.1f, held %.1f: cap did not follow the ceiling", r.sp(), held);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -299,6 +316,7 @@ int main(int argc, char **argv) {
   test_overshoot_over_ceiling_stays_under_ftc_stop();
   test_dhw_to_heating_opens_gap();
   test_gap_max_number();
+  test_outside_drop_lifts_cap();
   if (failures) {
     std::printf("optimizer_sim_test: %d FAILED\n", failures);
     return 1;
