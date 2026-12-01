@@ -80,6 +80,7 @@ esphome:
             state.cooling_smart_start_temp = id(cooling_smart_start_temp);
             state.minimum_compressor_on_time = id(minimum_compressor_on_time);
             state.flow_gap_max = id(auto_adaptive_flow_gap_max);
+            state.weather_ceiling_slope = id(auto_adaptive_weather_ceiling_slope);
 
 
             // instantiate optimizer
@@ -180,6 +181,17 @@ number:
     min_value: 1.0
     max_value: 5.0
     step: 0.5
+  - platform: template
+    id: auto_adaptive_weather_ceiling_slope
+    name: "Auto-Adaptive: Weather Ceiling Slope"
+    icon: "mdi:chart-line-variant"
+    entity_category: "config"
+    optimistic: true
+    restore_value: true
+    initial_value: 0.5
+    min_value: 0.2
+    max_value: 1.0
+    step: 0.05
   - platform: template
     id: auto_adaptive_setpoint_bias
     unit_of_measurement: "°C"

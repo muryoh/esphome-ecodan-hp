@@ -284,7 +284,8 @@ namespace esphome
                 // stopped, the flow is still held under the weather ceiling, and at
                 // feed + room_flow_gap by aa_running_heating_flow_ (soft start).
                 // Never below the zone min, even when the weather curve is.
-                float cap_ceiling = std::max(zone_min, std::min(zone_max, weather_flow_ceiling(actual_outside_temp)));
+                float ceiling_slope = this->state_.weather_ceiling_slope != nullptr ? this->state_.weather_ceiling_slope->state : NAN;
+                float cap_ceiling = std::max(zone_min, std::min(zone_max, weather_flow_ceiling(actual_outside_temp, room_target_temp, ceiling_slope)));
                 if (this->is_compressor_active(status))
                 {
                     float cap_floor = isnan(bus_feed) ? zone_min : std::max(zone_min, bus_feed - FLOW_FLOOR_BELOW_FEED);

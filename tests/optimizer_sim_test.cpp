@@ -39,7 +39,7 @@ struct Rig {
   switch_::Switch aa_on, predictive_on, defrost_risk, smart_boost, relay_z1, relay_z2, odin_z1, odin_z2;
   binary_sensor::BinarySensor lockout, boost_active, compressor, defrost, odin_takeover;
   sensor::Sensor hp_feed, z1_feed, z2_feed, op_mode;
-  number::Number gap_max, bias, room_z1, room_z2, max_flow, min_flow, max_flow_z2, min_flow_z2,
+  number::Number gap_max, slope, bias, room_z1, room_z2, max_flow, min_flow, max_flow_z2, min_flow_z2,
       min_cool_z1, min_cool_z2, cool_start, min_on_time;
   select::Select heating_type, room_src_z1, room_src_z2, lockout_duration, lockout_strategy;
   climate::Climate vt_z1, vt_z2;
@@ -54,7 +54,7 @@ struct Rig {
     s.DipSwitch2 |= 1 << 5;  // SW2-6 mixing tank, like the install: zone feed THW6 drives the band
     s.Operation = Status::OperationMode::HEAT_ON;
     s.ServerControl = false;
-    s.OutsideTemperature = 2.0f;
+    s.OutsideTemperature = 3.5f;  // weather ceiling 33 at target 19.5
     s.Zone1SetTemperature = 19.5f;
     s.Zone1RoomTemperature = 18.6f;
     s.Zone1FlowTemperatureSetPoint = 33.0f;
@@ -88,6 +88,8 @@ struct Rig {
         lockout_expiration};
     gap_max.state = 3.0f;
     st.flow_gap_max = &gap_max;
+    slope.state = 0.5f;
+    st.weather_ceiling_slope = &slope;
     opt = new Optimizer(st);
     // Compressor callbacks are ignored in the first minute after boot.
     sim_now_ms = 10UL * 60UL * 1000UL;
@@ -289,9 +291,10 @@ void test_gap_max_number() {
 }
 
 void test_outside_drop_lifts_cap() {
-  std::printf("room at target, outside 2 -> 0 °C: the cap follows the weather ceiling up\n");
+  std::printf("room at target, outside 6 -> 3 °C: the cap follows the weather ceiling up\n");
   Rig r;
-  r.room_z1.state = 19.6f;  // just above target: the cap searches down from 33
+  r.hp.status.OutsideTemperature = 6.0f;  // ceiling 31.75 at target 19.5
+  r.room_z1.state = 19.6f;  // just above target: the cap searches down
   for (int i = 0; i < 80; i++) r.sim_hold_feed(32.0f);
   r.room_z1.state = 19.5f;  // at target: the cap holds
   for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
@@ -299,10 +302,34 @@ void test_outside_drop_lifts_cap() {
   for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
   CHECK(std::fabs(r.sp() - held) < 0.05f, "at target the cap moved: %.1f -> %.1f", held, r.sp());
   CHECK(held < 32.6f, "cap did not search down (setpoint %.1f)", held);
-  r.hp.status.OutsideTemperature = 0.0f;  // ceiling 33 -> 34
+  r.hp.status.OutsideTemperature = 3.0f;  // ceiling 31.75 -> 33.25
   for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
   std::printf("  setpoint %.1f -> %.1f\n", held, r.sp());
   CHECK(r.sp() >= held + 0.6f, "setpoint %.1f, held %.1f: cap did not follow the ceiling", r.sp(), held);
+}
+
+void test_target_and_slope_set_ceiling() {
+  std::printf("room target and HA slope number set the weather ceiling\n");
+  {
+    Rig r;
+    r.room_z1.state = 19.6f;  // just above target: the cap searches down under the feed + 1 limit
+    for (int i = 0; i < 80; i++) r.sim_hold_feed(32.0f);
+    r.room_z1.state = 19.5f;  // at target: the cap holds
+    for (int i = 0; i < 20; i++) r.sim_hold_feed(32.0f);
+    const float held = r.sp();
+    r.hp.status.Zone1SetTemperature = 20.0f;  // ceiling +0.75
+    r.room_z1.state = 20.0f;                  // room kept at target: only the ceiling moves the cap
+    for (int i = 0; i < 10; i++) r.sim_hold_feed(32.0f);
+    std::printf("  target 19.5 -> 20: setpoint %.1f -> %.1f\n", held, r.sp());
+    CHECK(r.sp() >= held + 0.7f, "setpoint %.1f, held %.1f: ceiling did not follow the target", r.sp(), held);
+  }
+  {
+    Rig r;
+    r.slope.state = 0.2f;  // ceiling 19.5 + 5.5 + 0.2 x 16 = 28.2
+    // Feed low enough that the over-ceiling floor (feed - 1.5) is not the limit.
+    for (int i = 0; i < 20; i++) r.sim_hold_feed(27.0f);
+    CHECK(r.sp() <= 28.3f, "slope 0.2: setpoint %.1f over the 28.2 ceiling", r.sp());
+  }
 }
 
 }  // namespace
@@ -317,6 +344,7 @@ int main(int argc, char **argv) {
   test_dhw_to_heating_opens_gap();
   test_gap_max_number();
   test_outside_drop_lifts_cap();
+  test_target_and_slope_set_ceiling();
   if (failures) {
     std::printf("optimizer_sim_test: %d FAILED\n", failures);
     return 1;

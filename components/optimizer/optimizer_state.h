@@ -120,6 +120,8 @@ namespace esphome
 
         // Largest setpoint - feed gap a cold room may ask for (room_flow_gap).
         esphome::number::Number *flow_gap_max{nullptr};
+        // Weather ceiling heating-curve slope (weather_flow_ceiling).
+        esphome::number::Number *weather_ceiling_slope{nullptr};
     };
 
   } // namespace optimizer

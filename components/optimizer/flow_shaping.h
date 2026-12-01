@@ -117,20 +117,23 @@ namespace esphome
       return std::clamp(cap, std::min(lo, hi), hi);
     }
 
-    // Weather ceiling for the room cap: 29 °C at +10 °C outside and above,
-    // 34 °C at 0 °C, 38 °C at -7 °C and below, linear in between. A gentle
-    // radiator curve that still rises by itself in cold weather.
-    inline float weather_flow_ceiling(float outside)
+    // Weather ceiling for the room cap: a heating curve, target +
+    // WEATHER_CEILING_OFFSET + slope x (target - outside). The slope is the
+    // house's heat loss against its radiators (lower = better insulated); 0.5
+    // at a 19 °C target gives 29 °C at +10 °C outside, 34 °C at 0 °C and 37.5
+    // °C at -7 °C, the fixed curve this replaced, which held the desk near 19
+    // at 31-32 °C flow and 3-7 °C outside (2026-11-30/12-01). Each degree of
+    // target adds 1 + slope to the flow.
+    constexpr float WEATHER_CEILING_OFFSET = 5.5f;
+    constexpr float WEATHER_CEILING_SLOPE = 0.5f;
+
+    inline float weather_flow_ceiling(float outside, float target, float slope = WEATHER_CEILING_SLOPE)
     {
-      if (std::isnan(outside))
+      if (std::isnan(outside) || std::isnan(target))
         return 38.0f;
-      if (outside >= 10.0f)
-        return 29.0f;
-      if (outside >= 0.0f)
-        return 34.0f - 0.5f * outside;
-      if (outside >= -7.0f)
-        return 34.0f - 4.0f / 7.0f * outside;
-      return 38.0f;
+      if (std::isnan(slope))
+        slope = WEATHER_CEILING_SLOPE;
+      return target + WEATHER_CEILING_OFFSET + slope * (target - outside);
     }
   } // namespace optimizer
 } // namespace esphome
