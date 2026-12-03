@@ -87,6 +87,12 @@ namespace esphome
 
       uint32_t compressor_start_time_ = 0;
       uint32_t last_defrost_time_     = 0;
+      // Last write of the HA room feedback number per zone. HA re-sends it every
+      // 5 min; with no write for ROOM_FEEDBACK_STALE_MS (HA or network down,
+      // 2026-12-03: 13 h on a frozen 18.9) the FTC room sensor is used instead.
+      static constexpr uint32_t ROOM_FEEDBACK_STALE_MS = 30UL * 60UL * 1000UL;
+      uint32_t room_feedback_ms_[2]   = {0, 0};
+      bool room_feedback_stale_[2]    = {false, false};
       DefrostState state_before_defrost_;
 
       // Callback state (detect change before firing)

@@ -45,6 +45,11 @@ namespace esphome
                 });
             }
 
+            if (this->state_.temperature_feedback_z1 != nullptr)
+                this->state_.temperature_feedback_z1->add_on_state_callback([this](float) { this->room_feedback_ms_[0] = millis(); });
+            if (this->state_.temperature_feedback_z2 != nullptr)
+                this->state_.temperature_feedback_z2->add_on_state_callback([this](float) { this->room_feedback_ms_[1] = millis(); });
+
             if (this->state_.operation_mode != nullptr) {
                 this->state_.operation_mode->add_on_state_callback([this, update_if_changed](float x) {
                     update_if_changed(this->last_operation_mode_, x, [this](float new_v, float old_v) {

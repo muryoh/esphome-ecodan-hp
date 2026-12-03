@@ -125,6 +125,17 @@ namespace esphome
                 }
             }
 
+            if (temp_feedback_source == 1 && !isnan(current_temp)) {
+                int zi = (zone == OptimizerZone::ZONE_2) ? 1 : 0;
+                bool stale = millis() - this->room_feedback_ms_[zi] > ROOM_FEEDBACK_STALE_MS;
+                if (stale && !this->room_feedback_stale_[zi])
+                    ESP_LOGW(OPTIMIZER_TAG, "Z%d room feedback not written for 30 min, using the FTC room sensor.", zi + 1);
+                else if (!stale && this->room_feedback_stale_[zi])
+                    ESP_LOGW(OPTIMIZER_TAG, "Z%d room feedback written again, back to it.", zi + 1);
+                this->room_feedback_stale_[zi] = stale;
+                if (stale) current_temp = NAN;
+            }
+
             int answered_source = temp_feedback_source;
             if (temp_feedback_source == 2 && !isnan(current_temp)) {
                 auto *vt_src = (zone == OptimizerZone::ZONE_2) ? this->state_.vt_temp_sensor_source_z2

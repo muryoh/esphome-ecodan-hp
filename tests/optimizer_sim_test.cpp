@@ -145,16 +145,22 @@ struct Rig {
   float feed_ = 32.0f;  // unrounded plant state
   bool is_running() const { return hp.status.CompressorOn && hp.status.CompressorFrequency > 0; }
 
+  // HA re-sends the room feedback every 5 min (heartbeat) while ha_up.
+  bool ha_up = true;
+  void aa_cycle() {
+    if (sim_now_ms - last_aa_ms < 5UL * 60UL * 1000UL) return;
+    last_aa_ms = sim_now_ms;
+    if (ha_up) room_z1.publish_state(room_z1.state);
+    opt->run_auto_adaptive_loop();
+  }
+
   // One 30 s firmware tick.
   void tick() {
     sim_now_ms += TICK_MS;
     plant();
     opt->check_lockout_expiration();
     opt->predictive_short_cycle_check();
-    if (sim_now_ms - last_aa_ms >= 5UL * 60UL * 1000UL) {
-      last_aa_ms = sim_now_ms;
-      opt->run_auto_adaptive_loop();
-    }
+    aa_cycle();
   }
   void run(int ticks) { for (int i = 0; i < ticks; i++) tick(); }
   // One tick with the feed pinned (no plant), for the cap test.
@@ -163,10 +169,7 @@ struct Rig {
     set_feed(f);
     opt->check_lockout_expiration();
     opt->predictive_short_cycle_check();
-    if (sim_now_ms - last_aa_ms >= 5UL * 60UL * 1000UL) {
-      last_aa_ms = sim_now_ms;
-      opt->run_auto_adaptive_loop();
-    }
+    aa_cycle();
   }
 };
 
@@ -334,6 +337,30 @@ void test_target_and_slope_set_ceiling() {
 
 }  // namespace
 
+// HA down (2026-12-03, 13 h): the feedback number stays frozen. After 30 min
+// without a write the FTC room sensor drives the cap; the next write switches back.
+void test_stale_room_feedback_falls_back_to_ftc() {
+  std::printf("HA down: frozen room feedback replaced by the FTC room sensor after 30 min\n");
+  Rig r;
+  r.hp.status.Zone1RoomTemperature = 20.2f;  // FTC sensor: room 0.7 above target
+  r.room_z1.state = 18.6f;                   // frozen HA value: 0.9 below
+  int answered = -1;
+  r.run(10);
+  float t = r.opt->room_temp_and_source(OptimizerZone::ZONE_1, &answered);
+  CHECK(answered == 1 && std::fabs(t - 18.6f) < 0.01f, "HA up: room %.1f from source %d, wanted 18.6 from 1", t, answered);
+  r.ha_up = false;
+  r.run(50);  // 25 min since the last write: still the HA value
+  t = r.opt->room_temp_and_source(OptimizerZone::ZONE_1, &answered);
+  CHECK(answered == 1, "stale too early: source %d after 25 min", answered);
+  r.run(20);  // 35 min
+  t = r.opt->room_temp_and_source(OptimizerZone::ZONE_1, &answered);
+  CHECK(answered == 0 && std::fabs(t - 20.2f) < 0.01f, "HA down 35 min: room %.1f from source %d, wanted 20.2 from 0", t, answered);
+  r.ha_up = true;
+  r.run(10);  // next 5 min write
+  t = r.opt->room_temp_and_source(OptimizerZone::ZONE_1, &answered);
+  CHECK(answered == 1 && std::fabs(t - 18.6f) < 0.01f, "HA back: room %.1f from source %d, wanted 18.6 from 1", t, answered);
+}
+
 int main(int argc, char **argv) {
   sim_verbose = argc > 1 && std::strcmp(argv[1], "-v") == 0;
   test_room_low_restart_gets_gap_3();
@@ -345,6 +372,7 @@ int main(int argc, char **argv) {
   test_gap_max_number();
   test_outside_drop_lifts_cap();
   test_target_and_slope_set_ceiling();
+  test_stale_room_feedback_falls_back_to_ftc();
   if (failures) {
     std::printf("optimizer_sim_test: %d FAILED\n", failures);
     return 1;
